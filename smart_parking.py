@@ -363,6 +363,46 @@ def scenario_5_deadlock():
 
 
 # ==================================================================
+# SCENARIO 6 : BANKER'S ALGORITHM (DEADLOCK AVOIDANCE FOR FLEET BOOKINGS)
+# ==================================================================
+def scenario_6_bankers_algorithm():
+    import parking_manager as pm
+
+    heading("SCENARIO 6: BANKER'S ALGORITHM - DEADLOCK AVOIDANCE FOR FLEET BOOKINGS")
+    print("Resources: Parking Slots (5 total), EV Fast Chargers (2 total)\n")
+
+    available = [1, 1]
+    maximum = {"Taxi fleet": [3, 1], "Delivery vans": [2, 1], "Hospital shuttle": [3, 2]}
+    allocation = {"Taxi fleet": [2, 0], "Delivery vans": [1, 1], "Hospital shuttle": [1, 0]}
+
+    need = pm.compute_need(maximum, allocation)
+
+    print(f"{'Fleet':18s} {'Allocation':14s} {'Maximum':14s} {'Need (Max-Alloc)':18s}")
+    print("-" * 68)
+    for f in maximum:
+        print(f"{f:18s} {str(allocation[f]):14s} {str(maximum[f]):14s} {str(need[f]):18s}")
+    print("-" * 68)
+    print(f"Available Resources: {available}\n")
+
+    # Safety check on starting state
+    safe, sequence, steps = pm.bankers_safety(available, maximum, allocation)
+    result(f"Starting state is SAFE: {' -> '.join(sequence)}", safe)
+
+    # Test 1: Unsafe request
+    print("\nTest 1: Hospital shuttle requests [1 Slot, 1 Charger]")
+    granted, msg, req_steps = pm.bankers_request("Hospital shuttle", [1, 1], list(available), maximum, allocation)
+    result("Unsafe request is REFUSED (Deadlock avoided)", not granted)
+    print(f"  System Message: {msg}")
+
+    # Test 2: Safe request
+    print("\nTest 2: Delivery vans request [1 Slot, 0 Chargers]")
+    granted, msg, req_steps = pm.bankers_request("Delivery vans", [1, 0], available, maximum, allocation)
+    result("Safe request is GRANTED", granted)
+    print(f"  System Message: {msg}")
+    print(f"  Available now  : {available}")
+
+
+# ==================================================================
 # MAIN PROGRAM
 # ==================================================================
 if __name__ == "__main__":
@@ -374,5 +414,6 @@ if __name__ == "__main__":
     scenario_3_mutex()
     scenario_4_semaphore()
     scenario_5_deadlock()
+    scenario_6_bankers_algorithm()
 
     heading("ALL SCENARIOS COMPLETED")
