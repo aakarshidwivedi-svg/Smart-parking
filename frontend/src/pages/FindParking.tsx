@@ -1,63 +1,40 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { 
   Search, MapPin, SlidersHorizontal, Zap, ShieldCheck, 
   Clock, Navigation, CheckCircle2, ChevronRight, Car, Compass, IndianRupee, Eye, Map as MapIcon, Grid
 } from 'lucide-react';
-import { api } from '../api/client';
-import { Facility } from '../types';
 import { CustomerMapView } from '../components/CustomerMapView';
+import { demoFacilities } from '../data/demoFacilities';
 
 interface FindParkingProps {
-  onSelectFacility: (facilityId: number) => void;
+  initialCity?: string;
 }
 
-export const FindParking: React.FC<FindParkingProps> = ({ onSelectFacility }) => {
-  const [facilities, setFacilities] = useState<Facility[]>([]);
-  const [loading, setLoading] = useState(true);
+export const FindParking: React.FC<FindParkingProps> = ({ initialCity = 'all' }) => {
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCity, setSelectedCity] = useState<string>('all');
+  const [selectedCity, setSelectedCity] = useState<string>(initialCity);
   const [evOnly, setEvOnly] = useState(false);
   const [sortBy, setSortBy] = useState<'distance' | 'price_asc' | 'price_desc' | 'availability'>('distance');
-  const [selectedFacilityMap, setSelectedFacilityMap] = useState<Facility | null>(null);
+  const [selectedFacilityId, setSelectedFacilityId] = useState<number | null>(demoFacilities[0]?.id ?? null);
   const [viewMode, setViewMode] = useState<'split' | 'fullscreen_map'>('split');
-
-  useEffect(() => {
-    loadFacilities();
-  }, [selectedCity, evOnly]);
-
-  const loadFacilities = async () => {
-    setLoading(true);
-    try {
-      const cityParam = selectedCity !== 'all' ? selectedCity : undefined;
-      const data = await api.getFacilities({ 
-        city: cityParam,
-        ev_only: evOnly || undefined,
-        search: searchQuery || undefined 
-      });
-      setFacilities(data);
-      if (data.length > 0 && !selectedFacilityMap) {
-        setSelectedFacilityMap(data[0]);
-      }
-    } catch (err) {
-      console.error('Failed to load facilities:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    loadFacilities();
   };
 
-  // Sort facilities
-  const sortedFacilities = [...facilities].sort((a, b) => {
-    if (sortBy === 'distance') return a.distance_km - b.distance_km;
-    if (sortBy === 'price_asc') return a.base_hourly_rate - b.base_hourly_rate;
-    if (sortBy === 'price_desc') return b.base_hourly_rate - a.base_hourly_rate;
-    if (sortBy === 'availability') return b.available_slots - a.available_slots;
-    return 0;
-  });
+  const query = searchQuery.trim().toLowerCase();
+  const sortedFacilities = demoFacilities
+    .filter((facility) => selectedCity === 'all' || facility.city === selectedCity)
+    .filter((facility) => !evOnly || facility.has_ev_charging)
+    .filter((facility) => !query || `${facility.name} ${facility.city} ${facility.address}`.toLowerCase().includes(query))
+    .sort((a, b) => {
+      if (sortBy === 'distance') return a.distance_km - b.distance_km;
+      if (sortBy === 'price_asc') return a.base_hourly_rate - b.base_hourly_rate;
+      if (sortBy === 'price_desc') return b.base_hourly_rate - a.base_hourly_rate;
+      if (sortBy === 'availability') return b.available_slots - a.available_slots;
+      return 0;
+    });
+  const selectedFacilityMap = sortedFacilities.find((facility) => facility.id === selectedFacilityId) ?? sortedFacilities[0] ?? null;
 
   const cities = [
     { id: 'all', label: 'All Cities' },
@@ -76,15 +53,15 @@ export const FindParking: React.FC<FindParkingProps> = ({ onSelectFacility }) =>
           <div className="flex items-center text-xs font-semibold text-slate-500 uppercase tracking-wider space-x-2 mb-2">
             <span>ParkFlow Network</span>
             <span>/</span>
-            <span className="text-emerald-700">Find & Reserve Parking</span>
+            <span className="text-emerald-700">Explore Sample Parking Hubs</span>
           </div>
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div>
               <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">
-                Find Parking in Prime Tech Hubs & Airports
+                Explore Parking in Prime Tech Hubs
               </h1>
               <p className="text-slate-600 text-sm mt-1">
-                Real-time verified slot availability with instant sensor telemetry and guaranteed bays.
+                Browse illustrative sample locations, amenities, and rates. Figures are not live availability.
               </p>
             </div>
             
@@ -198,7 +175,7 @@ export const FindParking: React.FC<FindParkingProps> = ({ onSelectFacility }) =>
             <CustomerMapView
               facilities={sortedFacilities}
               selectedFacilityId={selectedFacilityMap?.id}
-              onSelectFacility={onSelectFacility}
+              onSelectFacility={setSelectedFacilityId}
             />
           </div>
         )}
@@ -210,16 +187,11 @@ export const FindParking: React.FC<FindParkingProps> = ({ onSelectFacility }) =>
             {/* Facility List (7 cols) */}
             <div className="lg:col-span-7 space-y-4">
               <div className="flex items-center justify-between text-xs text-slate-500 px-1">
-                <span>Showing <strong>{sortedFacilities.length}</strong> verified parking facilities</span>
-                <span>Instant confirmation via digital QR pass</span>
+                <span>Showing <strong>{sortedFacilities.length}</strong> sample parking hubs</span>
+                <span>Illustrative information only</span>
               </div>
 
-              {loading ? (
-                <div className="p-12 text-center bg-white rounded-2xl border border-slate-200">
-                  <div className="animate-spin w-8 h-8 border-3 border-blue-600 border-t-transparent rounded-full mx-auto mb-3"></div>
-                  <p className="text-sm text-slate-600">Querying real-time slot telemetry from ParkFlow node network...</p>
-                </div>
-              ) : sortedFacilities.length === 0 ? (
+              {sortedFacilities.length === 0 ? (
                 <div className="p-12 text-center bg-white rounded-2xl border border-slate-200">
                   <Car className="w-12 h-12 text-slate-300 mx-auto mb-3" />
                   <h3 className="text-base font-bold text-slate-800 mb-1">No parking hubs match your criteria</h3>
@@ -239,7 +211,7 @@ export const FindParking: React.FC<FindParkingProps> = ({ onSelectFacility }) =>
                   return (
                     <div
                       key={facility.id}
-                      onClick={() => setSelectedFacilityMap(facility)}
+                      onClick={() => setSelectedFacilityId(facility.id)}
                       className={`bg-white rounded-2xl p-5 border transition-all cursor-pointer relative overflow-hidden ${
                         isSelected 
                           ? 'border-blue-600 shadow-md ring-2 ring-blue-500/10' 
@@ -322,11 +294,11 @@ export const FindParking: React.FC<FindParkingProps> = ({ onSelectFacility }) =>
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            onSelectFacility(facility.id);
+                            setSelectedFacilityId(facility.id);
                           }}
                           className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-colors shadow-sm flex items-center space-x-1.5 group"
                         >
-                          <span>View Live Layout & Book</span>
+                          <span>Show on map</span>
                           <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                         </button>
                       </div>
@@ -341,7 +313,7 @@ export const FindParking: React.FC<FindParkingProps> = ({ onSelectFacility }) =>
               <CustomerMapView
                 facilities={sortedFacilities}
                 selectedFacilityId={selectedFacilityMap?.id}
-                onSelectFacility={onSelectFacility}
+                onSelectFacility={setSelectedFacilityId}
               />
             </div>
 

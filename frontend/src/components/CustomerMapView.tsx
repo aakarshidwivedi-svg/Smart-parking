@@ -113,7 +113,7 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
             </div>
           </div>
           <button 
-            id="book-btn-${f.id}" 
+            id="hub-btn-${f.id}" 
             style="
               width: 100%;
               background: #2563eb;
@@ -127,7 +127,7 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
               box-shadow: 0 2px 6px rgba(37,99,235,0.3);
             "
           >
-            Select Bay & Book
+            View Hub
           </button>
         </div>
       `;
@@ -135,7 +135,7 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
       marker.bindPopup(popupHtml);
 
       marker.on('popupopen', () => {
-        const btn = document.getElementById(`book-btn-${f.id}`);
+        const btn = document.getElementById(`hub-btn-${f.id}`);
         if (btn) {
           btn.onclick = () => onSelectFacility(f.id);
         }
@@ -172,7 +172,7 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
         <div className="flex items-center space-x-2">
           <MapPin className="w-4 h-4 text-blue-600" />
           <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-            Live OpenStreetMap Geospatial Hubs
+            Sample Hubs on OpenStreetMap
           </span>
         </div>
 
@@ -242,7 +242,7 @@ export const CustomerMapView: React.FC<CustomerMapViewProps> = ({
       <div className="px-4 py-2 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between text-[11px] text-slate-500">
         <span className="flex items-center space-x-1.5">
           <Info className="w-3.5 h-3.5 text-blue-600" />
-          <span>Real OpenStreetMap tiles. Seeded facility coordinates for demonstration. Click any pin to inspect slots and book.</span>
+          <span>Map tiles and sample facility coordinates are illustrative. No live availability or booking is provided.</span>
         </span>
         <div className="flex items-center space-x-3 font-semibold">
           <span className="flex items-center space-x-1"><span className="w-2 h-2 rounded-full bg-emerald-700"></span> <span>Available</span></span>

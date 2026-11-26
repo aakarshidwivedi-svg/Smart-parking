@@ -1,51 +1,24 @@
 import React, { useState } from 'react';
-import { 
-  Search, MapPin, Calendar, Clock, Shield, Zap, Car, 
-  ArrowRight, CheckCircle2, Star, Sparkles, Navigation, 
-  QrCode, CreditCard, ChevronRight, HelpCircle 
-} from 'lucide-react';
+import { Search, MapPin, Shield, Zap, ArrowRight, Star, Sparkles, ChevronRight } from 'lucide-react';
 import { Facility } from '../types';
 
 interface LandingPageProps {
-  onNavigate?: (page: string, params?: any) => void;
   facilities?: Facility[];
-  onExplore?: () => void;
-  onSelectFacility?: (id: number) => void;
+  onExplore?: (city: string) => void;
   onOpenOsLab?: () => void;
 }
 
 export const LandingPage: React.FC<LandingPageProps> = ({ 
-  onNavigate, 
   facilities: initialFacilities = [],
   onExplore,
-  onSelectFacility,
   onOpenOsLab
 }) => {
   const [city, setCity] = useState('Mumbai');
-  const [date, setDate] = useState('Today');
-  const [time, setTime] = useState('Now');
-  const [facilities, setFacilities] = useState<Facility[]>(initialFacilities);
+  const facilities = initialFacilities;
 
-  React.useEffect(() => {
-    if (initialFacilities.length === 0) {
-      import('../api/client').then(({ api }) => {
-        api.getFacilities().then(setFacilities).catch(() => {});
-      });
-    } else {
-      setFacilities(initialFacilities);
-    }
-  }, [initialFacilities]);
-
-  const handleNavigate = (page: string, params?: any) => {
-    if (page === 'find-parking' && onExplore) {
-      onExplore();
-    } else if (page === 'facility-detail' && onSelectFacility && params?.facilityId) {
-      onSelectFacility(params.facilityId);
-    } else if (page === 'os-lab' && onOpenOsLab) {
-      onOpenOsLab();
-    } else if (onNavigate) {
-      onNavigate(page, params);
-    }
+  const handleNavigate = (page: 'find-parking' | 'os-lab') => {
+    if (page === 'find-parking') onExplore?.(city);
+    if (page === 'os-lab') onOpenOsLab?.();
   };
 
   const totalBays = facilities.reduce((sum, f) => sum + f.total_slots, 0);
@@ -72,13 +45,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </h1>
 
             <p className="text-base sm:text-lg text-slate-600 max-w-2xl mx-auto leading-relaxed">
-              Reserve guaranteed parking bays in advance with contactless gate entry, EV supercharging, and automated checkout across India's top mobility hubs.
+              Explore a concept for smarter parking, with sample mobility hubs, EV charging, and operating-systems ideas.
             </p>
           </div>
 
           {/* Quick Search Widget Card */}
           <div className="mt-10 max-w-4xl mx-auto bg-white rounded-2xl shadow-xl shadow-slate-200/60 border border-slate-200/90 p-4 sm:p-5">
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-center">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
               
               {/* City selector */}
               <div className="space-y-1">
@@ -92,70 +65,35 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-semibold text-navy-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
                 >
                   <option value="Mumbai">Mumbai (BKC)</option>
-                  <option value="Bangalore">Bangalore (Indiranagar)</option>
-                  <option value="Delhi">Delhi (Connaught Place)</option>
-                  <option value="Gurgaon">Gurgaon (Cyber City)</option>
+                  <option value="Bengaluru">Bengaluru (Indiranagar)</option>
+                  <option value="New Delhi">New Delhi (Connaught Place)</option>
+                  <option value="Gurugram">Gurugram (Cyber City)</option>
                 </select>
               </div>
 
-              {/* Date */}
-              <div className="space-y-1">
-                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center space-x-1">
-                  <Calendar className="w-3.5 h-3.5 text-brand-600" />
-                  <span>Arrival Date</span>
-                </label>
-                <select
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-semibold text-navy-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
-                >
-                  <option value="Today">Today</option>
-                  <option value="Tomorrow">Tomorrow</option>
-                  <option value="Weekend">This Weekend</option>
-                </select>
-              </div>
-
-              {/* Time */}
-              <div className="space-y-1">
-                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center space-x-1">
-                  <Clock className="w-3.5 h-3.5 text-brand-600" />
-                  <span>Time</span>
-                </label>
-                <select
-                  value={time}
-                  onChange={(e) => setTime(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-semibold text-navy-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
-                >
-                  <option value="Now">Now (Immediate Entry)</option>
-                  <option value="In 1 Hour">In 1 Hour</option>
-                  <option value="Evening (06:00 PM)">Evening (06:00 PM)</option>
-                </select>
-              </div>
-
-              {/* CTA Search Button */}
-              <div className="pt-2 sm:pt-4">
+              <div>
                 <button
-                  onClick={() => handleNavigate('find-parking', { city })}
+                  onClick={() => handleNavigate('find-parking')}
                   className="w-full py-2.5 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm shadow-md shadow-brand-500/25 transition-all flex items-center justify-center space-x-2"
                 >
                   <Search className="w-4 h-4" />
-                  <span>Search Spaces</span>
+                  <span>Explore Sample Hubs</span>
                 </button>
               </div>
 
             </div>
 
-            {/* Real-time Ticker */}
+            {/* Sample capacity summary */}
             <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between text-xs text-slate-500">
               <div className="flex items-center space-x-2 font-medium">
                 <span className="flex h-2 w-2 relative">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
                 </span>
-                <span>{totalAvailable} of {totalBays} slots available right now</span>
+                <span>Sample data: {totalAvailable} of {totalBays} bays marked available</span>
               </div>
               <div className="flex items-center space-x-4 text-[11px]">
-                <span className="flex items-center space-x-1"><Shield className="w-3.5 h-3.5 text-emerald-600" /> <span>Zero Double Booking Guarantee</span></span>
+                <span className="flex items-center space-x-1"><Shield className="w-3.5 h-3.5 text-emerald-600" /> <span>Concurrency control concept</span></span>
                 <span className="flex items-center space-x-1"><Zap className="w-3.5 h-3.5 text-cyan-600" /> <span>EV Supercharging</span></span>
               </div>
             </div>
@@ -179,9 +117,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <div className="w-12 h-12 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center font-extrabold text-lg mb-4">
               1
             </div>
-            <h3 className="font-bold text-base text-navy-900 mb-2">Search & Select Bay</h3>
+            <h3 className="font-bold text-base text-navy-900 mb-2">Explore a Sample Hub</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Find verified parking facilities near your destination. View live visual bay layouts (Regular, EV, Accessible, VIP) and lock your bay with atomic mutex protection.
+              Browse illustrative locations and learn how a full parking service could organize regular, EV, accessible, and VIP bays.
             </p>
           </div>
 
@@ -189,9 +127,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-extrabold text-lg mb-4">
               2
             </div>
-            <h3 className="font-bold text-base text-navy-900 mb-2">Contactless Gate Entry</h3>
+            <h3 className="font-bold text-base text-navy-900 mb-2">Contactless Gate Entry Concept</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Arrive at the barrier. Automated number plate recognition or your digital QR pass opens the gate. Drive directly into your assigned bay monitored by IoT sensors.
+              A connected deployment could use a digital pass or number-plate recognition to guide drivers through an entry gate.
             </p>
           </div>
 
@@ -199,9 +137,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <div className="w-12 h-12 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-extrabold text-lg mb-4">
               3
             </div>
-            <h3 className="font-bold text-base text-navy-900 mb-2">Automated Exit & Pay</h3>
+            <h3 className="font-bold text-base text-navy-900 mb-2">Example Exit & Payment Flow</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              When ready, drive through the exit gate. The duration is tracked to the minute and charged seamlessly via UPI or Card. Instant digital invoice delivered.
+              A complete service could calculate parking duration, accept digital payment, and provide an electronic receipt.
             </p>
           </div>
 
@@ -228,7 +166,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           {facilities.slice(0, 4).map((f) => (
             <div 
               key={f.id}
-              onClick={() => handleNavigate('facility-detail', { facilityId: f.id })}
+              onClick={() => handleNavigate('find-parking')}
               className="group bg-white rounded-2xl overflow-hidden border border-slate-200/90 shadow-sm hover:shadow-lg hover:border-brand-300 transition-all cursor-pointer flex flex-col justify-between"
             >
               <div>

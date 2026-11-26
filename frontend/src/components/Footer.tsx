@@ -20,11 +20,11 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               <span className="font-bold text-xl text-white tracking-tight">ParkFlow</span>
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Smart parking. Seamless journeys. Enterprise mobility infrastructure powering contactless reservations and facility operations.
+              Smart parking. Seamless journeys. An informational showcase of mobility hubs and parking technology concepts.
             </p>
             <div className="flex items-center space-x-2 text-xs text-emerald-400 pt-1">
               <Shield className="w-4 h-4" />
-              <span>OS Concurrency Protected</span>
+              <span>OS synchronization concepts</span>
             </div>
           </div>
 
@@ -57,7 +57,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               Backed by real Operating Systems resource management: Mutex locks, semaphores, condition variables, and Banker's Algorithm.
             </p>
             <div className="inline-block px-2.5 py-1 rounded bg-slate-900 border border-slate-800 text-[11px] text-slate-300 font-mono">
-              v2.0 Enterprise SaaS
+              Static product showcase
             </div>
           </div>
 
