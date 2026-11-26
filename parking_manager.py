@@ -85,10 +85,32 @@ class ParkingManager:
         # and a free slot exists.
         return bool(self.queue) and self.queue[0][2] == vehicle and bool(self._free_slots())
 
+    def _infer_vehicle_type(self, vehicle, priority=NORMAL):
+        if priority == EMERGENCY or "AMB" in str(vehicle).upper():
+            return "Ambulance"
+        if str(vehicle) in self.vehicle_registry and self.vehicle_registry[str(vehicle)].get("type"):
+            return self.vehicle_registry[str(vehicle)]["type"]
+        types = ["Sedan", "SUV", "EV", "Delivery", "Taxi"]
+        h = sum(ord(c) for c in str(vehicle))
+        return types[h % len(types)]
+
     def _take_slot(self, slot, vehicle):
+        now = time.time()
         self.slots[slot].update(state="occupied", vehicle=vehicle, expires=None, timer=None)
         self.stats["served"] += 1
         self.stats["peak"] = max(self.stats["peak"], self._count("occupied"))
+        vtype = self._infer_vehicle_type(vehicle)
+        self.slot_parked_time[slot] = now
+        self.slot_vehicle_type[slot] = vtype
+        self.vehicle_registry[str(vehicle)] = {
+            "id": str(vehicle),
+            "type": vtype,
+            "priority": "Emergency" if vtype == "Ambulance" else "Normal",
+            "status": "parked",
+            "slot": slot,
+            "park_time": now,
+            "sensor": self.slot_sensors.get(slot, "SENSOR_01")
+        }
 
     # ---------------- gates ----------------
     def _pass_gate(self, gate_lock, gate_name, vehicle, priority=NORMAL):
@@ -162,6 +184,24 @@ class ParkingManager:
                     slot = s
             if slot is None:
                 return None
+            now = time.time()
+            park_t = self.slot_parked_time.get(slot) or now
+            dur = max(0.1, now - park_t)
+            vtype = self.slot_vehicle_type.get(slot) or self._infer_vehicle_type(vehicle)
+            self.history.append({
+                "vehicle": str(vehicle),
+                "type": vtype,
+                "slot": slot,
+                "gate": gate,
+                "entry_time": park_t,
+                "exit_time": now,
+                "duration": dur,
+                "priority": "Emergency" if vtype == "Ambulance" else "Normal"
+            })
+            if str(vehicle) in self.vehicle_registry:
+                self.vehicle_registry[str(vehicle)].update(status="exited", exit_time=now, duration=dur)
+            self.slot_parked_time[slot] = None
+            self.slot_vehicle_type[slot] = None
             self.slots[slot].update(state="free", vehicle=None)
             self.notify("leave", vehicle, slot, gate)
             self.notify("note", "free", f"Slot {slot} is now AVAILABLE ({vehicle} left)")
@@ -181,10 +221,45 @@ class ParkingManager:
                 return False
             timer = threading.Timer(timeout, self._expire, args=(slot, holder))
             timer.daemon = True
-            info.update(state="reserved", vehicle=holder, expires=time.time() + timeout, timer=timer)
+            now = time.time()
+            vtype = self._infer_vehicle_type(holder)
+            info.update(state="reserved", vehicle=holder, expires=now + timeout, timer=timer)
+            self.slot_reserved_time[slot] = now
+            self.slot_vehicle_type[slot] = vtype
+            self.vehicle_registry[str(holder)] = {
+                "id": str(holder),
+                "type": vtype,
+                "priority": "Emergency" if vtype == "Ambulance" else "Normal",
+                "status": "reserved",
+                "slot": slot,
+                "reserve_time": now,
+                "timeout": timeout,
+                "sensor": self.slot_sensors.get(slot, "SENSOR_01")
+            }
             timer.start()                                     # a separate timer THREAD
             self.notify("note", "info", f"{slot} reserved for {holder} ({timeout:.0f} s to arrive)")
             self.notify("changed")
+            return True
+
+    def cancel_reservation(self, slot, holder=None):
+        """Cancel an active reservation. Thread-safe."""
+        with self.lock:
+            info = self.slots.get(slot)
+            if not info or info["state"] != "reserved":
+                return False
+            if holder is not None and info["vehicle"] != holder:
+                return False
+            if info.get("timer"):
+                info["timer"].cancel()
+            prev_holder = info["vehicle"]
+            info.update(state="free", vehicle=None, expires=None, timer=None)
+            self.slot_reserved_time[slot] = None
+            self.slot_vehicle_type[slot] = None
+            if prev_holder and str(prev_holder) in self.vehicle_registry:
+                self.vehicle_registry[str(prev_holder)].update(status="cancelled")
+            self.notify("note", "info", f"Reservation of {slot} for {prev_holder} was CANCELLED - slot released")
+            self.notify("changed")
+            self.slot_freed.notify_all()
             return True
 
     def _expire(self, slot, holder):
@@ -193,6 +268,10 @@ class ParkingManager:
             info = self.slots[slot]
             if info["state"] == "reserved" and info["vehicle"] == holder:
                 info.update(state="free", vehicle=None, expires=None, timer=None)
+                self.slot_reserved_time[slot] = None
+                self.slot_vehicle_type[slot] = None
+                if str(holder) in self.vehicle_registry:
+                    self.vehicle_registry[str(holder)].update(status="expired")
                 self.notify("note", "warn", f"Reservation of {slot} by {holder} EXPIRED - slot released")
                 self.notify("changed")
                 self.slot_freed.notify_all()
@@ -205,13 +284,48 @@ class ParkingManager:
             for s in self.slot_ids:
                 info = self.slots[s]
                 left = max(0, info["expires"] - now) if info["state"] == "reserved" else None
-                slots[s] = {"state": info["state"], "vehicle": info["vehicle"], "seconds_left": left}
+                dur = (now - self.slot_parked_time[s]) if info["state"] == "occupied" and self.slot_parked_time[s] else 0.0
+                state = info["state"]
+                is_em = (self.slot_vehicle_type.get(s) == "Ambulance") or ("AMB" in str(info.get("vehicle") or "").upper())
+                sensor_id = self.slot_sensors.get(s, f"SENSOR_{s}")
+                if state == "occupied":
+                    sensor_status = "DETECTING"
+                    distance = 0.42
+                elif state == "reserved":
+                    sensor_status = "RESERVED"
+                    distance = 3.20
+                else:
+                    sensor_status = "IDLE"
+                    distance = 3.20
+
+                slots[s] = {
+                    "state": state,
+                    "vehicle": info["vehicle"],
+                    "seconds_left": left,
+                    "parked_at": self.slot_parked_time.get(s),
+                    "duration": dur,
+                    "sensor_id": sensor_id,
+                    "sensor_status": sensor_status,
+                    "sensor_distance": distance,
+                    "is_emergency": is_em,
+                    "vehicle_type": self.slot_vehicle_type.get(s) or "Sedan"
+                }
             queue = [(p, v) for p, t, v in sorted(self.queue)]
-            return {"slots": slots, "queue": queue,
-                    "total": self.total, "free": self._count("free"),
-                    "occupied": self._count("occupied"), "reserved": self._count("reserved"),
-                    "waiting": len(self.queue), "served": self.stats["served"],
-                    "peak": self.stats["peak"]}
+            durations = [h["duration"] for h in self.history]
+            avg_dur = (sum(durations) / len(durations)) if durations else 0.0
+            occ_count = self._count("occupied")
+            return {
+                "slots": slots, "queue": queue,
+                "total": self.total, "free": self._count("free"),
+                "occupied": occ_count, "reserved": self._count("reserved"),
+                "waiting": len(self.queue), "served": self.stats["served"],
+                "peak": self.stats["peak"],
+                "occupancy_pct": round(occ_count / self.total * 100, 1) if self.total else 0.0,
+                "avg_duration": round(avg_dur, 1),
+                "history": list(self.history),
+                "vehicle_registry": dict(self.vehicle_registry),
+                "notifications_log": list(self.notifications_log)
+            }
 
     def check_invariants(self):
         """Safety rules that must ALWAYS be true. Used by the tests."""
@@ -283,3 +397,62 @@ def bankers_request(fleet, request, available, maximum, allocation):
     available[:] = new_available
     allocation[fleet] = new_allocation[fleet]
     return True, f"Granted. Safe sequence: {' -> '.join(sequence)}", steps
+
+
+def compute_need(maximum, allocation):
+    """Calculates Need Matrix: Need[i][j] = Maximum[i][j] - Allocation[i][j]"""
+    names = list(maximum.keys())
+    m_len = len(list(maximum.values())[0]) if maximum and list(maximum.values()) else 0
+    return {n: [maximum[n][r] - allocation[n][r] for r in range(m_len)] for n in names}
+
+
+def bankers_detailed_trace(available, maximum, allocation):
+    """Provides a step-by-step trace of Banker's safety evaluation with Work and Finish vectors."""
+    names = list(maximum.keys())
+    work = list(available)
+    need = compute_need(maximum, allocation)
+    finished = {n: False for n in names}
+    sequence, steps, iterations = [], [], []
+
+    progress = True
+    step_num = 1
+    while progress:
+        progress = False
+        for n in names:
+            if not finished[n] and all(need[n][r] <= work[r] for r in range(len(work))):
+                work_before = list(work)
+                alloc = allocation[n]
+                work_after = [work[r] + alloc[r] for r in range(len(work))]
+                steps.append(f"{n}: Need {need[n]} <= Work {work_before} -> SAFE TO FINISH. Returns {alloc} -> New Work: {work_after}")
+                iterations.append({
+                    "step": step_num,
+                    "process": n,
+                    "work_before": work_before,
+                    "need": list(need[n]),
+                    "allocation": list(alloc),
+                    "work_after": work_after
+                })
+                work = work_after
+                finished[n] = True
+                sequence.append(n)
+                progress = True
+                step_num += 1
+                break  # greedy restart to maintain deterministic evaluation
+
+    safe = all(finished.values())
+    if not safe:
+        stuck = [n for n in names if not finished[n]]
+        steps.append(f"UNSAFE: Fleets {stuck} cannot finish with remaining available resources {work}. Deadlock danger.")
+
+    return {
+        "is_safe": safe,
+        "sequence": sequence,
+        "steps": steps,
+        "iterations": iterations,
+        "need": need,
+        "work_final": work,
+        "finished": finished,
+        "available_start": list(available),
+        "maximum": maximum,
+        "allocation": allocation
+    }
